@@ -1,6 +1,7 @@
 import copy
 import http.client
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -14,7 +15,7 @@ class ServerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.data_patch = patch.object(servidor, 'DADOS', self.temp.name)
+        self.data_patch = patch.object(servidor, 'DADOS', os.path.realpath(self.temp.name))
         self.data_patch.start()
         self.addCleanup(self.data_patch.stop)
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), servidor.Painel)
@@ -44,17 +45,23 @@ class ServerTests(unittest.TestCase):
 
     def create(self):
         status, project = self.request('POST', '/api/projetos', {'nome': 'Sintetico'})
-        self.assertEqual(status, 201)
+        self.assertEqual(status, 201, 'Resposta HTTP: {!r}'.format(project))
         return project
+
+    def assert_http_status(self, response, expected):
+        status, body = response
+        self.assertEqual(status, expected, 'Resposta HTTP: {!r}'.format(body))
 
     def test_startup_ping(self):
         status, result = self.request('GET', '/api/ping')
-        self.assertEqual((status, result['ok']), (200, True))
+        self.assertEqual(status, 200, 'Resposta HTTP: {!r}'.format(result))
+        self.assertTrue(result['ok'])
 
     def test_create_and_load(self):
         project = self.create()
         status, loaded = self.request('GET', '/api/projetos/' + project['id'])
-        self.assertEqual((status, loaded), (200, project))
+        self.assertEqual(status, 200, 'Resposta HTTP: {!r}'.format(loaded))
+        self.assertEqual(loaded, project)
 
     def test_validation(self):
         project = self.create()
@@ -70,36 +77,41 @@ class ServerTests(unittest.TestCase):
         updated = copy.deepcopy(project)
         updated['nome'] = 'Alterado'
         status, saved = self.request('PUT', path, updated)
-        self.assertEqual((status, saved['revisao']), (200, 2))
-        self.assertEqual(self.request('PUT', path, project)[0], 409)
+        self.assertEqual(status, 200, 'Resposta HTTP: {!r}'.format(saved))
+        self.assertEqual(saved['revisao'], 2)
+        self.assert_http_status(self.request('PUT', path, project), 409)
         status, history = self.request('GET', path + '/historico')
-        self.assertEqual((status, len(history)), (200, 1))
+        self.assertEqual(status, 200, 'Resposta HTTP: {!r}'.format(history))
+        self.assertEqual(len(history), 1)
         status, restored = self.request('POST', path + '/restaurar/' + history[0]['arquivo'], {})
-        self.assertEqual((status, restored['nome'], restored['revisao']), (200, project['nome'], 3))
-        self.assertEqual(self.request('GET', path)[1], restored)
+        self.assertEqual(status, 200, 'Resposta HTTP: {!r}'.format(restored))
+        self.assertEqual((restored['nome'], restored['revisao']), (project['nome'], 3))
+        status, loaded = self.request('GET', path)
+        self.assertEqual(status, 200, 'Resposta HTTP: {!r}'.format(loaded))
+        self.assertEqual(loaded, restored)
 
     def test_traversal(self):
         project = self.create()
-        self.assertEqual(self.request('GET', '/api/projetos/%2e%2e')[0], 400)
-        self.assertEqual(self.request('GET', '/projetos/' + project['id'] + '/midia/%2e%2e%2fsegredo.mp4')[0], 400)
+        self.assert_http_status(self.request('GET', '/api/projetos/%2e%2e'), 400)
+        self.assert_http_status(self.request('GET', '/projetos/' + project['id'] + '/midia/%2e%2e%2fsegredo.mp4'), 400)
         with self.assertRaises(ValueError):
             servidor.seguro(self.temp.name, '..', 'segredo')
 
     def test_host_and_origin(self):
-        self.assertEqual(self.request('GET', '/api/ping', headers={'Host': 'evil.example'})[0], 403)
-        self.assertEqual(self.request('GET', '/api/ping', headers={'Origin': 'http://evil.example'})[0], 403)
-        self.assertEqual(self.request('POST', '/api/projetos', {}, {'Origin': 'null'})[0], 403)
+        self.assert_http_status(self.request('GET', '/api/ping', headers={'Host': 'evil.example'}), 403)
+        self.assert_http_status(self.request('GET', '/api/ping', headers={'Origin': 'http://evil.example'}), 403)
+        self.assert_http_status(self.request('POST', '/api/projetos', {}, {'Origin': 'null'}), 403)
 
     def test_write_without_origin_is_rejected(self):
-        self.assertEqual(self.request('POST', '/api/projetos', {}, include_origin=False)[0], 403)
+        self.assert_http_status(self.request('POST', '/api/projetos', {}, include_origin=False), 403)
 
     def test_invalid_upload_and_json(self):
         project = self.create()
         path = '/api/projetos/' + project['id'] + '/midia?nome=teste.mp4'
-        self.assertEqual(self.request('POST', path, b'nao e video')[0], 400)
-        self.assertEqual(self.request('POST', path.replace('.mp4', '.txt'), b'dados')[0], 400)
-        self.assertEqual(self.request('POST', '/api/projetos', b'{', {'Content-Type': 'application/json'})[0], 400)
-        self.assertEqual(self.request('POST', '/api/projetos', {'importar': {}})[0], 400)
+        self.assert_http_status(self.request('POST', path, b'nao e video'), 400)
+        self.assert_http_status(self.request('POST', path.replace('.mp4', '.txt'), b'dados'), 400)
+        self.assert_http_status(self.request('POST', '/api/projetos', b'{', {'Content-Type': 'application/json'}), 400)
+        self.assert_http_status(self.request('POST', '/api/projetos', {'importar': {}}), 400)
 
 
 if __name__ == '__main__':
