@@ -17,6 +17,7 @@ Uso:
 """
 import argparse
 import datetime as dt
+import errno
 import json
 import math
 import tempfile
@@ -24,6 +25,7 @@ import mimetypes
 import os
 import re
 import shutil
+import socket
 import sys
 import threading
 import unicodedata
@@ -472,7 +474,22 @@ def main():
     if a.host != "127.0.0.1": ap.error("somente 127.0.0.1 é permitido")
     DADOS = os.path.realpath(a.dados)
     os.makedirs(DADOS, exist_ok=True)
-    srv = ThreadingHTTPServer((a.host, a.porta), Painel)
+    try:
+        srv = ThreadingHTTPServer((a.host, a.porta), Painel)
+    except OSError as e:
+        ocupada = e.errno == errno.EADDRINUSE or getattr(e, 'winerror', None) == 10048
+        if getattr(e, 'winerror', None) == 10013:
+            try:
+                with socket.socket() as s:
+                    s.settimeout(0.5)
+                    ocupada = s.connect_ex((a.host, a.porta)) == 0
+            except Exception:
+                ocupada = False
+        if ocupada:
+            print(f"A porta {a.porta} está ocupada. Use outra porta com --porta 9000.", file=sys.stderr)
+            print(f"Port {a.porta} is in use. Choose another port with --porta 9000.", file=sys.stderr)
+            return 1
+        raise
     url = f"http://{'127.0.0.1' if a.host in ('0.0.0.0', '') else a.host}:{a.porta}/"
     print(f"Painel de Revisão rodando em {url}")
     print(f"Projetos em: {DADOS}")
@@ -486,4 +503,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
