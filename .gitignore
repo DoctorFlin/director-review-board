@@ -1,0 +1,32 @@
+projetos/*
+!projetos/.gitkeep
+backups/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.zip
+*.mp4
+*.webm
+*.mov
+*.mkv
+*.avi
+*.m4v
+*.ogv
+*.ogg
+# Ambientes virtuais
+.venv/
+venv/
+
+# Configurações locais
+.vscode/
+.idea/
+
+# Arquivos do sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs e arquivos temporários
+*.log
+*.tmp

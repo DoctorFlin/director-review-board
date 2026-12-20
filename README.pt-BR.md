@@ -1,0 +1,86 @@
+# Director Review Board — Português
+
+Ferramenta de revisão de animação, nascida do painel do AZOR ASTRA. Roda no seu computador, sem conta, sem internet e sem nenhum serviço da Anthropic ou da Higgsfield.
+
+A interface oferece: o player com −1 e +1 quadro, o botão “Comentar em m:ss.s”, a linha do tempo com os blocos e as marcas vermelhas, os vereditos e a nota da produção. Agora ela funciona para qualquer projeto.
+
+## O que ela faz
+
+- Cria **projetos independentes**, cada um na sua pasta.
+- **Importa vídeos** como corte/versão, take ou referência. Versões de um mesmo trecho ficam no mesmo **grupo** e recebem número de versão.
+- **Reproduz e navega quadro a quadro.** Você pode usar os botões ou as setas (Shift + seta pula 1 s). A barra mostra o timecode, o número do quadro e o SMPTE, e tem velocidades de 0,25× a 2×.
+- **Registra notas presas ao timecode e ao quadro estimado.**
+- **Classifica** cada nota por categoria, prioridade e status. As listas são editáveis por projeto.
+- **Exporta e importa** as notas em **JSON** e **Markdown**. O Markdown exportado pode ser editado e reimportado. Também aceita uma lista simples, como `- 0:19.1 a espada inverte sem transição`.
+- **Preserva o histórico.** Cada nota guarda quem mudou o quê e quando. Notas nunca são apagadas, só arquivadas. Cada salvamento guarda uma cópia do projeto inteiro (até 300), que você pode baixar ou restaurar.
+- **Compara versões** lado a lado. Você trava a sincronia no mesmo momento da ação, mesmo que o trecho esteja em tempos diferentes em cada versão. Dá para avançar quadro a quadro nos dois lados, repetir um trecho em loop e comentar em qualquer um deles.
+- **Liga cada nota ao take original.** Isso funciona quando o corte tem uma lista de edição (EDL). A nota mostra “take N2_t1 · quadro 43”, e um clique abre o take naquele quadro. Você também pode escolher o take e o quadro à mão.
+
+## Instalação
+
+Você só precisa do **Python 3.8 ou mais novo**. Não há nada para instalar com pip para a aplicação principal. O conversor opcional usa FFprobe para duração e FFmpeg e NumPy para calibração.
+
+- **Windows:** instale pelo site python.org e marque “Add Python to PATH”. Depois dê dois cliques em `iniciar_windows.bat`.
+- **macOS:** dê dois cliques em `iniciar_mac.command`. Na primeira vez, pode ser preciso clicar com o botão direito e escolher Abrir.
+- **Linux:** rode `./iniciar_linux.sh` ou `python3 servidor.py`.
+
+O navegador abre em `http://127.0.0.1:8765`. Para encerrar, feche a janela do terminal.
+
+Opções do servidor:
+
+```
+python3 servidor.py --porta 9000          # outra porta
+python3 servidor.py --host 127.0.0.1      # acesso exclusivamente local
+python3 servidor.py --dados D:/revisoes   # guardar os projetos em outra pasta
+python3 servidor.py --sem-navegador
+```
+
+Prefira Chrome, Edge ou Firefox. O vídeo precisa estar num formato que o navegador toque, como MP4 (H.264) ou WebM. ProRes e DNxHD precisam ser convertidos antes.
+
+### Sem Python (modo navegador)
+
+Abrir `app/index.html` direto no navegador também funciona. Nesse modo, os projetos ficam guardados no próprio navegador. Os vídeos não são copiados: a cada sessão, aponte os arquivos em **Mídias → Vincular vídeos**. Use esse modo só para revisões rápidas e exporte o JSON do projeto com frequência.
+
+## Uso
+
+1. **Criar o projeto:** na tela inicial, preencha o nome e os FPS (24 por padrão).
+2. **Importar vídeos** (aba Mídias): escolha os arquivos, o tipo e o grupo, por exemplo “Filme completo” ou “Cena 3”. Os vídeos são copiados para `projetos/<id>/midia/`. Em cada mídia, você edita o título, a versão, a nota da produção e os blocos da linha do tempo (`nome | início | fim`, em segundos).
+3. **Ligar o corte aos takes** (opcional, aba Mídias → EDL): cole uma lista com uma linha por trecho, na ordem do corte: `arquivo_do_take quadro_inicial quadro_final rótulo`. Os takes que faltarem são criados, e você pode importar os vídeos deles depois.
+4. **Revisar** (aba Revisão): pause, ajuste com −1/+1 e toque em **Comentar em** (ou na tecla C). Escolha a categoria, a prioridade e o status, e salve. Na lista, você muda o status, marca “corrigido em” (a versão que resolveu), edita o texto e vê o histórico de cada nota. Os filtros ficam no topo.
+5. **Comparar** (aba Comparar): escolha as versões A e B. Leve cada lado ao mesmo momento da ação e toque em **Travar sincronia**. Depois disso, o lado A comanda os dois. Abaixo de cada player aparecem as notas a até 3 s do ponto.
+6. **Exportar e importar** (aba Comentários): exporte em JSON ou Markdown, com todas as notas ou só as filtradas. Na importação, notas que já existem são reconhecidas pelo id e não duplicam. Também dá para mudar o status de várias notas de uma vez.
+7. **Histórico** (aba Histórico): mostra o registro de atividades e as cópias salvas, com opções para baixar ou restaurar.
+8. **Projeto** (aba Projeto): edita o nome, os FPS, as listas de categorias, prioridades e status, e o seu nome, que é gravado em cada nota. Também exporta o projeto completo em JSON.
+
+Para fazer backup ou levar o projeto para outro computador, copie a pasta `projetos/<id>/` inteira.
+
+## Estrutura
+
+```
+servidor.py                         servidor local (só biblioteca padrão)
+app/                                interface (HTML, CSS e JS puros)
+modelos/projeto_vazio/              modelo vazio de projeto
+projetos/<id>/projeto.json          dados do projeto
+projetos/<id>/midia/                vídeos
+projetos/<id>/historico/            cópias automáticas a cada salvamento
+ferramentas/converter_painel_claude.py   converte o painel antigo (artefato do Claude)
+```
+
+Para começar um projeto a partir do modelo à mão, copie `modelos/projeto_vazio` para `projetos/<novo_id>`, depois troque `id` e `nome` no `projeto.json`.
+
+### Formato do `projeto.json`
+
+- `midias[]`: `id`, `tipo` (`corte`, `take` ou `referencia`), `titulo`, `grupo`, `versao`, `arquivo` (relativo a `midia/`), `fps`, `duracao`, `data`, `nota`, `blocos[]` (`nome`, `inicio`, `fim`) e `segmentos[]`. Cada segmento tem `inicio` e `fim` no corte, `take`, `take_quadro` (o quadro do take no início do trecho) e `rotulo`.
+- `comentarios[]`: `id`, `midia`, `t` (segundos), `quadro`, `tc`, `texto`, `categoria`, `prioridade`, `status`, `autor`, `criado`, `atualizado` e `take` (`midia`, `quadro`, `t`, `auto`). Também tem `corrigido_em`, `historico[]` (`quando`, `autor`, `acao`, `mudancas{campo:[de, para]}`) e, opcionalmente, `arquivado` e `origem`.
+- `vereditos{midia: {valor, quando, autor}}`, `eventos[]` (registro de atividades), `categorias[]`, `prioridades[]`, `status[]`.
+
+O quadro é contado a partir de 0, como `floor(t × fps)`. A posição é estimada pelo FPS configurado e pelo tempo do navegador; não garante precisão em vídeos com FPS variável ou timecode drop-frame.
+
+
+## Segurança e dados privados
+
+Projetos reais ficam em `projetos/`, excluídos do Git. Esta distribuição contém apenas o modelo vazio. O servidor aceita somente loopback e origens locais; uploads de vídeo até 2 GiB e JSON até 16 MiB. A assinatura do contêiner é verificada, mas não garante que o vídeo seja decodificável. Não exponha o servidor na internet.
+
+O histórico guarda metadados, não cópias dos vídeos. Não há quota total de disco. Importe apenas arquivos confiáveis. A interface atual está em português.
+
+Licença: MIT (veja `LICENSE`).

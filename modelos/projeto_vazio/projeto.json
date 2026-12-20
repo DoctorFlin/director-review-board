@@ -1,0 +1,19 @@
+{
+  "formato": "painel-revisao",
+  "versao_formato": 1,
+  "id": "projeto_vazio",
+  "nome": "Projeto vazio",
+  "descricao": "",
+  "fps": 24,
+  "criado": "",
+  "atualizado": "",
+  "revisao": 1,
+  "autor_padrao": "",
+  "categorias": ["Anatomia", "Continuidade", "Personagem / modelo", "Cenário", "Câmera / enquadramento", "Animação / movimento", "Efeitos / sangue", "Áudio / fala", "Edição / ritmo", "Elogio", "Outro"],
+  "prioridades": ["Crítica", "Alta", "Média", "Baixa"],
+  "status": ["Aberto", "Em correção", "Corrigido", "Aprovado", "Não será feito"],
+  "midias": [],
+  "comentarios": [],
+  "vereditos": {},
+  "eventos": []
+}

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de Revisão</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="cab">
+  <div class="cab-linha">
+    <h1 id="titulo">Painel de Revisão</h1>
+    <span id="modo" class="pill"></span>
+  </div>
+  <p id="sub">Pause no quadro que incomoda, use −1 e +1 para achar o quadro exato e toque em “Comentar em”. Cada nota fica presa ao timecode e ao quadro.</p>
+  <nav id="abas" hidden>
+    <a href="#/" class="voltar">← Projetos</a>
+    <a data-aba="revisao">Revisão</a>
+    <a data-aba="comparar">Comparar</a>
+    <a data-aba="comentarios">Comentários</a>
+    <a data-aba="midias">Mídias</a>
+    <a data-aba="historico">Histórico</a>
+    <a data-aba="projeto">Projeto</a>
+  </nav>
+</header>
+<main id="vista"><p class="status">Carregando…</p></main>
+<div id="modal" hidden><div class="modal-caixa"><button class="fechar" data-fechar aria-label="Fechar">✕</button><div id="modal-corpo"></div></div></div>
+<div id="aviso" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
