@@ -15,14 +15,16 @@ Local-first audiovisual review tool for animation and video production. Born fro
 
 ## Getting started
 
-Install Python 3.8 or newer (a currently supported Python release is recommended). No pip packages are required for the core application.
+The declared minimum is Python 3.8; CI currently tests Python 3.10, 3.11, 3.12 and 3.14 on Windows, Linux and macOS. The minimum itself is not currently verified by CI. No pip packages are required for the core application. Check with `python --version` on Windows or `python3 --version` on Linux/macOS. If missing, install Python from [python.org](https://www.python.org/downloads/) or your system package manager; on Windows enable “Add Python to PATH”.
 
 - Windows: run `iniciar_windows.bat`.
 - Linux: run `bash iniciar_linux.sh`.
 - macOS: run `bash iniciar_mac.command`.
 - Alternatively: `python3 servidor.py`.
 
-Open http://127.0.0.1:8765/ in a modern browser. The interface is currently in Brazilian Portuguese. Create a project, import a browser-compatible video, and start reviewing. MP4/H.264 and WebM are typical choices; container acceptance does not guarantee playback.
+The browser may open automatically; otherwise open http://127.0.0.1:8765/ manually. If port 8765 is busy, run the launcher with `--porta 9000` (Windows: `iniciar_windows.bat --porta 9000`; Linux/macOS: `python3 servidor.py --porta 9000`) and open http://127.0.0.1:9000/. Keep the terminal open while using the server. The interface is currently in Brazilian Portuguese. Create a project, import a browser-compatible video, and start reviewing. MP4/H.264 and WebM are typical choices; container acceptance does not guarantee playback.
+
+Without Python, open `app/index.html` directly in a browser for limited browser-only use. Projects are stored in browser localStorage, videos are linked rather than copied and must be relinked each session; export project JSON regularly. Server-side validation and HTTP security headers do not apply in this mode.
 
 The optional legacy converter uses FFprobe for duration detection and FFmpeg and NumPy for calibration. See its `--help` for details.
 

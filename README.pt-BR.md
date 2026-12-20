@@ -18,13 +18,13 @@ A interface oferece: o player com −1 e +1 quadro, o botão “Comentar em m:ss
 
 ## Instalação
 
-Você só precisa do **Python 3.8 ou mais novo**. Não há nada para instalar com pip para a aplicação principal. O conversor opcional usa FFprobe para duração e FFmpeg e NumPy para calibração.
+A versão mínima declarada é **Python 3.8**; o CI testa atualmente Python 3.10, 3.11, 3.12 e 3.14 em Windows, Linux e macOS. A versão mínima não é atualmente verificada pelo CI. Não há nada para instalar com pip para a aplicação principal. Verifique com `python --version` no Windows ou `python3 --version` no Linux/macOS. Se necessário, instale pelo [python.org](https://www.python.org/downloads/) ou pelo gerenciador de pacotes do sistema. O conversor opcional usa FFprobe para duração e FFmpeg e NumPy para calibração.
 
 - **Windows:** instale pelo site python.org e marque “Add Python to PATH”. Depois dê dois cliques em `iniciar_windows.bat`.
-- **macOS:** dê dois cliques em `iniciar_mac.command`. Na primeira vez, pode ser preciso clicar com o botão direito e escolher Abrir.
-- **Linux:** rode `./iniciar_linux.sh` ou `python3 servidor.py`.
+- **macOS:** execute `bash iniciar_mac.command` no terminal ou dê dois cliques em `iniciar_mac.command`. Na primeira vez, pode ser preciso clicar com o botão direito e escolher Abrir.
+- **Linux:** rode `bash iniciar_linux.sh` ou `python3 servidor.py`.
 
-O navegador abre em `http://127.0.0.1:8765`. Para encerrar, feche a janela do terminal.
+O navegador pode abrir automaticamente; caso contrário, acesse `http://127.0.0.1:8765` manualmente. Se a porta estiver ocupada, passe `--porta 9000` ao inicializador (Windows: `iniciar_windows.bat --porta 9000`; Linux/macOS: `python3 servidor.py --porta 9000`) e acesse `http://127.0.0.1:9000`. Mantenha o terminal aberto durante o uso; para encerrar, feche-o.
 
 Opções do servidor:
 
@@ -39,7 +39,7 @@ Prefira Chrome, Edge ou Firefox. O vídeo precisa estar num formato que o navega
 
 ### Sem Python (modo navegador)
 
-Abrir `app/index.html` direto no navegador também funciona. Nesse modo, os projetos ficam guardados no próprio navegador. Os vídeos não são copiados: a cada sessão, aponte os arquivos em **Mídias → Vincular vídeos**. Use esse modo só para revisões rápidas e exporte o JSON do projeto com frequência.
+Abrir `app/index.html` direto no navegador também funciona. Nesse modo, os projetos ficam guardados no armazenamento local do navegador. Os vídeos não são copiados: a cada sessão, aponte os arquivos em **Mídias → Vincular vídeos**. A validação no servidor e os cabeçalhos HTTP de segurança não se aplicam. Use esse modo só para revisões rápidas e exporte o JSON do projeto com frequência.
 
 ## Uso
 
