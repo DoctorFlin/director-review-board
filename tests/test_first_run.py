@@ -61,9 +61,12 @@ class FirstRunTests(unittest.TestCase):
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0))
                 port = sock.getsockname()[1]
+            stderr = tempfile.TemporaryFile()
+            self.addCleanup(stderr.close)
+            started = time.monotonic()
             process = subprocess.Popen(
                 [sys.executable, SERVER, '--dados', self.temp.name, '--porta', str(port), '--sem-navegador'],
-                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                stdout=subprocess.DEVNULL, stderr=stderr)
             def stop(process=process):
                 if process.poll() is None:
                     process.terminate()
@@ -72,30 +75,36 @@ class FirstRunTests(unittest.TestCase):
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=10)
-                process.communicate()
             self.addCleanup(stop)
-            deadline = time.monotonic() + 10
+            def diagnostics():
+                stderr.seek(0)
+                return 'tempo={:.2f}s, porta={}, retorno={}, stderr={!r}'.format(
+                    time.monotonic() - started, port, process.poll(),
+                    stderr.read().decode('utf-8', errors='replace'))
+
+            # HTTPServer can block in reverse DNS during initialization.
+            deadline = started + 60
             while time.monotonic() < deadline:
                 if process.poll() is not None:
-                    _, error = process.communicate()
-                    if b'--porta 9000' in error and attempt < 2:
+                    details = diagnostics()
+                    if '--porta 9000' in details and attempt < 2:
                         break
-                    self.fail('Servidor terminou antes de iniciar: {!r}'.format(error))
+                    self.fail('Servidor terminou antes de iniciar: ' + details)
                 try:
                     conn = http.client.HTTPConnection('127.0.0.1', port, timeout=1)
                     try:
                         conn.request('GET', '/api/ping')
                         response = conn.getresponse()
-                        self.assertEqual(response.status, 200)
+                        self.assertEqual(response.status, 200, diagnostics())
                         response.read()
-                        self.assertIsNone(process.poll(), 'Servidor terminou durante a verificacao')
+                        self.assertIsNone(process.poll(), 'Servidor terminou durante a verificacao: ' + diagnostics())
                         return
                     finally:
                         conn.close()
                 except OSError:
                     time.sleep(0.05)
             else:
-                self.fail('Servidor não respondeu na porta alternativa')
+                self.fail('Servidor não respondeu na porta alternativa: ' + diagnostics())
 
 
 if __name__ == '__main__':
