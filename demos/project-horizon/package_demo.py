@@ -10,6 +10,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PROJECT = 'dados/project_horizon'
+ARCHIVE_NAME = 'project-horizon-demo-cc-by-4.0.zip'
 VIDEOS = [f'h{i:02d}-v{v}.mp4' for i in range(1, 4) for v in (1, 2)]
 EXPORTS = ('project-horizon.json', 'project-horizon-comentarios.json', 'project-horizon-pauta.md')
 
@@ -38,6 +39,7 @@ def payload(bundle):
         raise ValueError('Unexpected media, comments, or verdicts')
     return [(name, local_path(bundle, name)) for name in names] + [
         ('README.md', HERE / 'USAGE.md'), ('LICENSE', ROOT / 'LICENSE'),
+        ('LICENSE-MEDIA.md', HERE / 'LICENSE-MEDIA.md'),
     ]
 
 
@@ -63,7 +65,7 @@ def main():
     for folder in (bundle, destination):
         if folder == ROOT or ROOT in folder.parents or not folder.is_dir():
             parser.error('use directories outside the repository')
-    output = destination / 'project-horizon-demo.zip'
+    output = destination / ARCHIVE_NAME
     build(bundle, output)
     print(output)
 
