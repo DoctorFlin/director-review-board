@@ -35,6 +35,123 @@ const VEREDITOS = [['like', 'Gostei'], ['work', 'Precisa de ajustes'], ['dislike
 const FECHADOS = new Set(['Corrigido', 'Aprovado', 'Não será feito']);
 const TIPOS = [['corte', 'Corte / versão'], ['take', 'Take'], ['referencia', 'Referência']];
 
+// Contrato dos arquivos JSON e das cópias persistidas. Campos extras de
+// versões anteriores são preservados, mas não podem alterar protótipos.
+const objeto = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const texto = v => typeof v === 'string';
+const numero = v => Number.isFinite(v) && Math.abs(v) <= 1e12;
+const fpsValido = v => numero(v) && v > 0 && v <= 240;
+const idSeguro = v => texto(v) && v.length > 0 && !/[\u0000-\u001f\u007f]/.test(v) &&
+  !Object.prototype.hasOwnProperty.call(Object.prototype, v);
+const idProjeto = v => texto(v) && /^[A-Za-z0-9_-]{1,80}$/.test(v);
+const rotaProjeto = id => '#/p/' + encodeURIComponent(id);
+function exigir(ok, campo, esperado) {
+  if (!ok) throw new Error(`Campo ${campo}: ${esperado}.`);
+}
+function campos(registro, nomes, tipo, local, esperado, opcional = false) {
+  exigir(objeto(registro), local, 'esperado um objeto');
+  for (const nome of nomes)
+    exigir((opcional && registro[nome] === undefined) || tipo(registro[nome]), local + '.' + nome, esperado);
+}
+function lista(v, campo, validar) {
+  exigir(Array.isArray(v), campo, 'esperada uma lista');
+  v.forEach((item, i) => validar(item, `${campo}[${i}]`));
+}
+function validarArvore(v, profundidade = 0) {
+  exigir(profundidade < 100, 'JSON', 'estrutura muito profunda');
+  if (Array.isArray(v)) v.forEach(item => validarArvore(item, profundidade + 1));
+  else if (objeto(v)) {
+    for (const [k, item] of Object.entries(v)) {
+      exigir(k !== '__proto__', 'JSON', 'chave reservada');
+      validarArvore(item, profundidade + 1);
+    }
+  } else exigir(v === null || texto(v) || typeof v === 'boolean' || Number.isFinite(v), 'JSON', 'valor inválido');
+}
+const reservado = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i;
+function arquivoRelativo(v, servidor) {
+  if (!texto(v) || !v || /[\u0000-\u001f\u007f\\:]/.test(v)) return false;
+  return v.split('/').every(p => p && p !== '.' && p !== '..' && !reservado.test(p) &&
+    (!servidor || (!/[ .]$/.test(p) && /^[\p{L}\p{N}_ .()-]+$/u.test(p)))) &&
+    (!servidor || /\.(?:mp4|webm|mov|m4v|ogv|ogg|avi|mkv)$/i.test(v));
+}
+function urlRemota(v) {
+  if (!texto(v) || !/^https?:\/\//i.test(v) || /[\u0000-\u0020\u007f\\]/.test(v)) return null;
+  try {
+    const url = new URL(v);
+    return !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+const arquivoValido = (v, servidor) => arquivoRelativo(v, servidor) || (!servidor && !!urlRemota(v));
+function validarComentario(c, local, servidor, importar = false) {
+  campos(c, ['texto'], texto, local, 'esperado texto');
+  campos(c, ['midia'], idSeguro, local, 'identificador inválido');
+  campos(c, ['t', 'quadro'], numero, local, 'esperado número finito');
+  if (importar && (c.id === undefined || c.id === null || c.id === '')) c.id = novoId('c');
+  campos(c, ['id'], idSeguro, local, 'identificador inválido');
+  if (importar && c.status === undefined) c.status = MODELO.status[0];
+  campos(c, ['status'], texto, local, 'esperado texto');
+  campos(c, ['tc', 'categoria', 'prioridade', 'autor', 'criado', 'atualizado', 'corrigido_em'],
+    texto, local, 'esperado texto', true);
+  campos(c, ['arquivado'], v => typeof v === 'boolean', local, 'esperado booleano', true);
+  if (c.take !== undefined && c.take !== null) {
+    campos(c.take, ['quadro'], numero, local + '.take', 'esperado número finito');
+    campos(c.take, ['midia'], v => v === null || v === '' || idSeguro(v), local + '.take', 'identificador inválido', true);
+    campos(c.take, ['rotulo'], texto, local + '.take', 'esperado texto', true);
+    campos(c.take, ['t'], numero, local + '.take', 'esperado número finito', true);
+    campos(c.take, ['auto'], v => typeof v === 'boolean', local + '.take', 'esperado booleano', true);
+    campos(c.take, ['arquivo'], v => v === '' || arquivoValido(v, servidor), local + '.take', 'arquivo ou URL inválida', true);
+  }
+  if (c.historico !== undefined) lista(c.historico, local + '.historico', (h, ponto) => {
+    campos(h, ['quando', 'autor', 'acao'], texto, ponto, 'esperado texto', true);
+    if (h.mudancas !== undefined) {
+      exigir(objeto(h.mudancas), ponto + '.mudancas', 'esperado um objeto');
+      for (const par of Object.values(h.mudancas))
+        exigir(Array.isArray(par) && par.length === 2, ponto + '.mudancas', 'esperado par de valores');
+    }
+  });
+}
+function validarMidia(m, local, servidor) {
+  campos(m, ['id'], idSeguro, local, 'identificador inválido');
+  campos(m, ['tipo', 'titulo'], texto, local, 'esperado texto');
+  campos(m, ['grupo', 'data', 'nota'], texto, local, 'esperado texto', true);
+  campos(m, ['versao'], v => texto(v) || numero(v), local, 'esperado texto ou número', true);
+  campos(m, ['arquivo'], v => (!servidor && v === '') || arquivoValido(v, servidor), local, 'arquivo ou URL inválida');
+  campos(m, ['fps'], fpsValido, local, 'FPS deve ser maior que 0 e até 240');
+  campos(m, ['duracao'], v => numero(v) && v >= 0, local, 'esperada duração não negativa', true);
+  for (const k of ['blocos', 'segmentos']) if (m[k] !== undefined) lista(m[k], local + '.' + k, (b, ponto) => {
+    campos(b, ['inicio', 'fim'], numero, ponto, 'esperado número finito');
+    campos(b, ['nome', 'rotulo'], texto, ponto, 'esperado texto', true);
+    campos(b, ['take'], v => v === '' || v === null || idSeguro(v), ponto, 'identificador inválido', true);
+    campos(b, ['take_arquivo'], v => v === '' || arquivoValido(v, servidor), ponto, 'arquivo ou URL inválida', true);
+    campos(b, ['take_quadro', 'take_quadro_final'], numero, ponto, 'esperado número finito', true);
+  });
+}
+function validarVereditos(v, local) {
+  exigir(objeto(v), local, 'esperado um objeto');
+  for (const [i, [id, item]] of Object.entries(v).entries()) {
+    exigir(idSeguro(id), local, 'identificador inválido');
+    campos(item, ['valor', 'quando', 'autor'], texto, `${local}[${i}]`, 'esperado texto', true);
+  }
+}
+function validarProjeto(p, servidor, importar = false) {
+  validarArvore(p);
+  exigir(objeto(p) && p.formato === MODELO.formato && p.versao_formato === 1, 'projeto', 'formato não reconhecido');
+  campos(p, ['id'], importar ? texto : idProjeto, 'projeto', 'identificador inválido', importar);
+  campos(p, ['nome'], texto, 'projeto', 'esperado texto');
+  campos(p, ['fps'], fpsValido, 'projeto', 'FPS deve ser maior que 0 e até 240');
+  campos(p, ['revisao'], v => Number.isSafeInteger(v) && v >= 1, 'projeto', 'esperada revisão inteira positiva');
+  campos(p, ['descricao', 'autor_padrao', 'criado', 'atualizado'], texto, 'projeto', 'esperado texto', true);
+  for (const k of ['categorias', 'prioridades', 'status'])
+    lista(p[k], k, (item, local) => exigir(texto(item), local, 'esperado texto'));
+  lista(p.midias, 'midias', (m, local) => validarMidia(m, local, servidor));
+  if (p.removidas !== undefined) lista(p.removidas, 'removidas', (m, local) => validarMidia(m, local, servidor));
+  lista(p.comentarios, 'comentarios', (c, local) => validarComentario(c, local, servidor, importar));
+  validarVereditos(p.vereditos, 'vereditos');
+  if (p.eventos === undefined) p.eventos = [];  // campo opcional em projetos já aceitos pelo servidor
+  lista(p.eventos, 'eventos', (e, local) => campos(e, ['quando', 'autor', 'acao', 'detalhe'], texto, local, 'esperado texto', true));
+  return p;
+}
+
 // ---------------------------------------------------------------- armazenamento
 const Servidor = {
   nome: 'Servidor local',
@@ -45,10 +162,10 @@ const Servidor = {
     return j;
   },
   listar() { return this.req('GET', 'api/projetos'); },
-  abrir(id) { return this.req('GET', 'api/projetos/' + encodeURIComponent(id)); },
+  async abrir(id) { return validarProjeto(await this.req('GET', 'api/projetos/' + encodeURIComponent(id)), true); },
   criar(nome, fps, descricao) { return this.req('POST', 'api/projetos', {nome, fps, descricao}); },
-  importar(proj) { return this.req('POST', 'api/projetos', {importar: proj}); },
-  async salvar(p, motivo) { const r = await this.req('PUT', 'api/projetos/' + encodeURIComponent(p.id), {...p, _motivo: motivo}); p.revisao = r.revisao; p.atualizado = r.atualizado; },
+  importar(proj) { return this.req('POST', 'api/projetos', {importar: validarProjeto(proj, true, true)}); },
+  async salvar(p, motivo) { validarProjeto(p, true); const r = await this.req('PUT', 'api/projetos/' + encodeURIComponent(p.id), {...p, _motivo: motivo}); p.revisao = r.revisao; p.atualizado = r.atualizado; },
   enviar(pid, arquivo, progresso) {
     return new Promise((ok, ruim) => {
       const x = new XMLHttpRequest();
@@ -59,22 +176,31 @@ const Servidor = {
       x.send(arquivo);
     });
   },
-  url(pid, arq) { return /^(https?:|blob:|data:)/.test(arq) ? arq : 'projetos/' + encodeURIComponent(pid) + '/midia/' + arq.split('/').map(encodeURIComponent).join('/'); },
+  url(pid, arq) { return idProjeto(pid) && arquivoRelativo(arq, true) ? 'projetos/' + encodeURIComponent(pid) + '/midia/' + arq.split('/').map(encodeURIComponent).join('/') : null; },
   historico(pid) { return this.req('GET', 'api/projetos/' + encodeURIComponent(pid) + '/historico'); },
   copia(pid, nome) { return this.req('GET', 'api/projetos/' + encodeURIComponent(pid) + '/historico/' + encodeURIComponent(nome)); },
-  restaurar(pid, nome) { return this.req('POST', 'api/projetos/' + encodeURIComponent(pid) + '/restaurar/' + encodeURIComponent(nome)); }
+  async restaurar(pid, nome) {
+    validarProjeto(await this.copia(pid, nome), true);
+    return validarProjeto(await this.req('POST', 'api/projetos/' + encodeURIComponent(pid) + '/restaurar/' + encodeURIComponent(nome)), true);
+  }
 };
 
-const blobs = {};   // arquivo -> URL de objeto (modo navegador)
+const blobs = new Map();   // URLs criadas nesta sessão a partir de arquivos escolhidos
+function vincularArquivo(arquivo) {
+  const anterior = blobs.get(arquivo.name);
+  if (anterior) URL.revokeObjectURL(anterior);
+  blobs.set(arquivo.name, URL.createObjectURL(arquivo));
+}
 const Local = {
   nome: 'Modo navegador (sem servidor)',
   chave: id => 'painelRevisao:p:' + id,
   async listar() {
     const ids = JSON.parse(localStorage.getItem('painelRevisao:ids') || '[]');
-    return ids.map(id => { try { const d = JSON.parse(localStorage.getItem(this.chave(id))); return {id, nome: d.nome, descricao: d.descricao, atualizado: d.atualizado, midias: d.midias.length, comentarios: d.comentarios.length}; } catch { return null; } }).filter(Boolean);
+    return ids.filter(idProjeto).map(id => { try { const d = validarProjeto(JSON.parse(localStorage.getItem(this.chave(id))), false); return {id, nome: d.nome, descricao: d.descricao, atualizado: d.atualizado, midias: d.midias.length, comentarios: d.comentarios.length}; } catch { return null; } }).filter(Boolean);
   },
-  async abrir(id) { const d = localStorage.getItem(this.chave(id)); if (!d) throw new Error('projeto não encontrado'); return JSON.parse(d); },
+  async abrir(id) { const d = idProjeto(id) && localStorage.getItem(this.chave(id)); if (!d) throw new Error('projeto não encontrado'); return validarProjeto(JSON.parse(d), false); },
   gravar(p, motivo) {
+    validarProjeto(p, false);
     const ids = new Set(JSON.parse(localStorage.getItem('painelRevisao:ids') || '[]'));
     const atual = localStorage.getItem(this.chave(p.id));
     if (atual) {   // histórico: guarda as últimas 30 versões
@@ -92,16 +218,17 @@ const Local = {
     this.gravar(p, 'criado'); return p;
   },
   async importar(proj) {
+    validarProjeto(proj, false, true);
     const ids = JSON.parse(localStorage.getItem('painelRevisao:ids') || '[]');
     let id = slug(proj.id || proj.nome), n = 2; const base = id; while (ids.includes(id)) id = base + '_' + n++;
     proj.id = id; this.gravar(proj, 'importado'); return proj;
   },
-  async salvar(p, motivo) { p.revisao = (p.revisao || 0) + 1; p.atualizado = agoraISO(); this.gravar(p, motivo); },
-  async enviar(pid, arquivo) { blobs[arquivo.name] = URL.createObjectURL(arquivo); return arquivo.name; },
-  url(pid, arq) { if (/^(https?:|blob:|data:)/.test(arq)) return arq; return blobs[arq] || blobs[arq.split('/').pop()] || null; },
+  async salvar(p, motivo) { const novo = {...p, revisao: p.revisao + 1, atualizado: agoraISO()}; this.gravar(novo, motivo); Object.assign(p, {revisao: novo.revisao, atualizado: novo.atualizado}); },
+  async enviar(pid, arquivo) { exigir(arquivoRelativo(arquivo.name, false), 'mídia', 'nome inválido'); vincularArquivo(arquivo); return arquivo.name; },
+  url(pid, arq) { return urlRemota(arq) || (arquivoRelativo(arq, false) ? blobs.get(arq) || blobs.get(arq.split('/').pop()) || null : null); },
   async historico(pid) { return JSON.parse(localStorage.getItem('painelRevisao:h:' + pid) || '[]').map(x => ({arquivo: x.arquivo, bytes: x.dados.length})); },
   async copia(pid, nome) { const h = JSON.parse(localStorage.getItem('painelRevisao:h:' + pid) || '[]'); return JSON.parse(h.find(x => x.arquivo === nome).dados); },
-  async restaurar(pid, nome) { const v = await this.copia(pid, nome); const a = await this.abrir(pid); v.revisao = a.revisao; v.eventos = (v.eventos || []).concat({quando: agoraISO(), autor: '', acao: 'cópia restaurada', detalhe: nome}); await this.salvar(v, 'restaurado'); return v; }
+  async restaurar(pid, nome) { const v = validarProjeto(await this.copia(pid, nome), false); const a = await this.abrir(pid); v.id = pid; v.revisao = a.revisao; v.eventos.push({quando: agoraISO(), autor: '', acao: 'cópia restaurada', detalhe: nome}); await this.salvar(v, 'restaurado'); return v; }
 };
 
 let Store = Local;
@@ -119,25 +246,29 @@ function evento(acao, detalhe) { P.eventos = P.eventos || []; P.eventos.push({qu
 
 let fila = Promise.resolve();
 function salvar(motivo) {
-  fila = fila.then(async () => {
-    try { await Store.salvar(P, motivo); }
+  const projeto = P;
+  const tarefa = fila.then(async () => {
+    try { await Store.salvar(projeto, motivo); }
     catch (e) {
       if (e.status === 409 && e.dados && e.dados.atual) {   // outra pessoa salvou antes: mescla e tenta de novo
-        const remoto = e.dados.atual; mesclarProjeto(remoto, P); P = remoto;
-        await Store.salvar(P, motivo + '_mesclado'); aviso('Havia alterações de outra janela. As duas foram mescladas.');
+        const remoto = validarProjeto(e.dados.atual, true); mesclarProjeto(remoto, projeto);
+        await Store.salvar(remoto, motivo + '_mesclado');
+        if (P === projeto) P = remoto;
+        aviso('Havia alterações de outra janela. As duas foram mescladas.');
       } else { aviso('Não salvou: ' + e.message, 6000); throw e; }
     }
     repintar();
   });
-  return fila;
+  fila = tarefa.catch(() => {});
+  return tarefa;
 }
 function repintar() { ganchos.forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
 
 // ---------------------------------------------------------------- comentários: lógica
 function segmentoEm(m, t) { return (m.segmentos || []).find(s => t >= s.inicio - 1e-4 && t < s.fim - 1e-4) || null; }
-function takeEm(m, t) {
+function takeEm(m, t, projeto = P) {
   const s = segmentoEm(m, t); if (!s) return null;
-  const tk = s.take ? midia(s.take) : null; const f = tk ? fpsDe(tk) : fpsDe(m);
+  const tk = s.take ? projeto.midias.find(x => x.id === s.take) : null; const f = tk ? fpsDe(tk) : fpsDe(m);
   const tt = (s.take_quadro || 0) / f + (t - s.inicio);
   return {midia: s.take || null, arquivo: s.take_arquivo || (tk && tk.arquivo) || '', rotulo: s.rotulo || '', quadro: quadroDe(tt, f), t: Math.round(tt * 1000) / 1000, auto: true};
 }
@@ -171,27 +302,26 @@ function passaFiltro(c) {
 const ordemC = (a, b) => (a.midia === b.midia ? a.t - b.t : ordemMidia(a.midia) - ordemMidia(b.midia));
 function ordemMidia(id) { const i = P.midias.findIndex(m => m.id === id); return i < 0 ? 1e9 : i; }
 
-function mesclarComentarios(lista, mapaMidia = x => x) {
+function mesclarComentarios(destino, lista, mapaMidia = x => x) {
   const r = {novos: 0, atualizados: 0, iguais: 0};
   for (const bruto of lista) {
     const c = {...bruto}; c.midia = mapaMidia(c.midia); if (!c.id) c.id = novoId('c');
     c.historico = c.historico || [];
-    const ex = P.comentarios.find(x => x.id === c.id);
-    if (!ex) { P.comentarios.push(c); r.novos++; continue; }
+    const ex = destino.comentarios.find(x => x.id === c.id);
+    if (!ex) { destino.comentarios.push(c); r.novos++; continue; }
     const novo = (c.atualizado || c.criado || '') > (ex.atualizado || ex.criado || '');
-    const chaves = new Set(ex.historico.map(h => h.quando + h.acao));
-    const hist = ex.historico.concat(c.historico.filter(h => !chaves.has(h.quando + h.acao))).sort((a, b) => (a.quando > b.quando ? 1 : -1));
+    const anterior = ex.historico || [];
+    const chaves = new Set(anterior.map(h => h.quando + h.acao));
+    const hist = anterior.concat(c.historico.filter(h => !chaves.has(h.quando + h.acao))).sort((a, b) => (a.quando > b.quando ? 1 : -1));
     if (novo) { Object.assign(ex, c, {historico: hist}); r.atualizados++; } else { ex.historico = hist; r.iguais++; }
   }
   return r;
 }
 function mesclarProjeto(destino, origem) {   // usado quando duas janelas salvam ao mesmo tempo
-  const salvo = P; P = destino;
-  mesclarComentarios(origem.comentarios || []);
+  mesclarComentarios(destino, origem.comentarios || []);
   for (const m of origem.midias || []) if (!destino.midias.find(x => x.id === m.id)) destino.midias.push(m);
   destino.vereditos = {...(origem.vereditos || {}), ...(destino.vereditos || {})};
   const ev = new Set((destino.eventos || []).map(e => e.quando + e.acao)); destino.eventos = (destino.eventos || []).concat((origem.eventos || []).filter(e => !ev.has(e.quando + e.acao)));
-  P = salvo;
 }
 
 // ---------------------------------------------------------------- exportar / importar
@@ -205,7 +335,7 @@ function pacoteComentarios(lista) {
 function paraMarkdown(lista) {
   const L = [`# ${P.nome}: comentários de revisão`, '', `Exportado em ${dataBR(agoraISO())} · ${lista.length} comentário(s).`, '',
     '<!-- Arquivo gerado pelo Painel de Revisão. Pode ser reimportado: o painel lê as linhas "painel-revisao:comentario". Para notas novas à mão, use uma lista no formato "- 0:19.1 texto". -->', ''];
-  const porMidia = {}; lista.slice().sort(ordemC).forEach(c => (porMidia[c.midia] = porMidia[c.midia] || []).push(c));
+  const porMidia = Object.create(null); lista.slice().sort(ordemC).forEach(c => (porMidia[c.midia] = porMidia[c.midia] || []).push(c));
   for (const [mid, cs] of Object.entries(porMidia)) {
     const m = midia(mid);
     L.push(`## ${m ? m.titulo : mid}`, '', `<!-- painel-revisao:midia ${JSON.stringify({id: mid, arquivo: m && m.arquivo})} -->`);
@@ -230,16 +360,26 @@ function descMud(m) { return Object.entries(m || {}).map(([k, [a, b]]) => `${k}:
 
 function deMarkdown(txt, midiaPadrao) {
   const linhas = txt.replace(/\r/g, '').split('\n'); const out = []; let cur = null, midAtual = midiaPadrao, corpo = [];
-  const fecha = () => { if (cur) { const t = corpo.join('\n').replace(/<details>[\s\S]*$/, '').trim().replace(/^\\/gm, ''); if (t) cur.texto = t; if (cur.texto) out.push(cur); } cur = null; corpo = []; };
+  const fecha = () => { if (cur) { cur.texto = corpo.join('\n').replace(/^<details><summary>Histórico<\/summary>[\s\S]*$/m, '').trim().replace(/^\\(?=#|<!--)/gm, ''); out.push(cur); } cur = null; corpo = []; };
   for (const l of linhas) {
     let mm;
-    if ((mm = l.match(/<!-- painel-revisao:midia (\{.*\}) -->/))) { fecha(); try { midAtual = JSON.parse(mm[1]).id; } catch {} continue; }
-    if ((mm = l.match(/<!-- painel-revisao:comentario (\{.*\}) -->/))) { try { cur = {...JSON.parse(mm[1]), texto: ''}; } catch { cur = null; } continue; }
+    if (/^<!-- painel-revisao:(?:midia|comentario) /.test(l)) {
+      fecha();
+      mm = l.match(/^<!-- painel-revisao:(midia|comentario) (\{.*\}) -->$/);
+      exigir(mm, 'Markdown', 'metadados inválidos');
+      const meta = JSON.parse(mm[2]);
+      validarArvore(meta);
+      if (mm[1] === 'midia') {
+        campos(meta, ['id'], idSeguro, 'Markdown.midia', 'identificador inválido');
+        midAtual = meta.id;
+      } else cur = meta;
+      continue;
+    }
     if (/^#{1,3} /.test(l)) { fecha(); continue; }
     if (cur) { if (/^- \*\*(Categoria|Take|Autor|Corrigido em):\*\*/.test(l)) continue; corpo.push(l); continue; }
     if ((mm = l.match(/^\s*[-*•]\s*(\d{1,2}:\d{2}(?:[.,]\d+)?)\s*[-–:]?\s*(.+)$/))) {   // lista simples "- 0:19.1 texto"
       const [m, s] = mm[1].replace(',', '.').split(':'); const t = +m * 60 + +s; const md = midia(midAtual);
-      if (!md) continue;
+      exigir(md, 'Markdown', 'selecione uma mídia de destino');
       out.push({id: '', midia: midAtual, t, quadro: quadroDe(t, fpsDe(md)), tc: fmt(t), texto: mm[2].trim(), categoria: '', prioridade: '', status: P.status[0] || 'Aberto', autor: eu(), criado: agoraISO(), atualizado: agoraISO(), take: takeEm(md, t), corrigido_em: '', historico: [{quando: agoraISO(), autor: eu(), acao: 'importado de lista Markdown', mudancas: {}}]});
     }
   }
@@ -247,18 +387,38 @@ function deMarkdown(txt, midiaPadrao) {
 }
 function deJSON(txt, midiaPadrao) {
   let dados; try { dados = JSON.parse(txt); } catch { dados = txt.split('\n').filter(l => l.trim()).map(l => JSON.parse(l)); }
-  if (dados && dados.formato === 'painel-revisao' && Array.isArray(dados.comentarios)) return {comentarios: dados.comentarios, vereditos: dados.vereditos, midias: dados.midias};
-  if (dados && dados.formato === 'painel-revisao/comentarios') return {comentarios: dados.comentarios, vereditos: dados.vereditos, midias: dados.midias};
-  const arr = Array.isArray(dados) ? dados : [dados];   // formato antigo do painel no Claude: {id, data:{cut,t,tc,frame,text,created}}
-  if (arr.length && (arr[0].data || arr[0].cut)) {
-    return {comentarios: arr.filter(x => (x.data || x).text).map(x => { const d = x.data || x; const iso = x.updatedAt || agoraISO();
-      return {id: x.id || '', midia: d.cut || midiaPadrao, t: +d.t, quadro: +d.frame, tc: d.tc || fmt(d.t), texto: d.text, categoria: '', prioridade: '', status: 'Aberto', autor: d.autor || '', criado: iso, atualizado: iso, take: null, corrigido_em: '', historico: [{quando: iso, autor: d.autor || '', acao: 'criado', mudancas: {}}], origem: {formato: 'painel-claude', criado_local: d.created}}; })};
+  validarArvore(dados);
+  if (objeto(dados) && ['painel-revisao', 'painel-revisao/comentarios'].includes(dados.formato)) {
+    exigir(dados.versao_formato === 1, 'versao_formato', 'versão não reconhecida');
+    return dados;
   }
-  throw new Error('formato não reconhecido');
+  const arr = Array.isArray(dados) ? dados : [dados];  // exportação legada JSON/JSONL
+  exigir(arr.length > 0, 'comentários', 'lista vazia ou formato não reconhecido');
+  const legadoNumero = v => numero(v) || (texto(v) && v.trim() !== '' && numero(Number(v)));
+  return {comentarios: arr.map((x, i) => {
+    const campo = `comentários[${i}]`;
+    exigir(objeto(x), campo, 'esperado um objeto');
+    const d = x.data ?? x;
+    campos(d, ['text'], texto, campo, 'esperado texto');
+    campos(d, ['t', 'frame'], legadoNumero, campo, 'esperado número finito');
+    const iso = x.updatedAt ?? agoraISO();
+    return {id: x.id ?? '', midia: d.cut ?? midiaPadrao, t: Number(d.t), quadro: Number(d.frame),
+      tc: d.tc ?? fmt(d.t), texto: d.text, categoria: '', prioridade: '', status: 'Aberto',
+      autor: d.autor ?? '', criado: iso, atualizado: iso, take: null, corrigido_em: '',
+      historico: [{quando: iso, autor: d.autor ?? '', acao: 'criado', mudancas: {}}],
+      origem: {formato: 'painel-claude', criado_local: d.created ?? ''}};
+  })};
 }
-function importarTexto(txt, nomeArq, midiaPadrao) {
+function prepararImportacao(txt, nomeArq, midiaPadrao) {
   const ehMD = /\.(md|markdown|txt)$/i.test(nomeArq) && !/^\s*[[{]/.test(txt);
   const r = ehMD ? {comentarios: deMarkdown(txt, midiaPadrao)} : deJSON(txt, midiaPadrao);
+  const servidor = Store === Servidor;
+  lista(r.comentarios, 'comentários', (c, local) => validarComentario(c, local, servidor, true));
+  if (r.midias !== undefined) lista(r.midias, 'mídias de referência', (m, local) => {
+    campos(m, ['id'], idSeguro, local, 'identificador inválido');
+    campos(m, ['arquivo'], v => v === '' || arquivoValido(v, servidor), local, 'arquivo ou URL inválida', true);
+  });
+  if (r.vereditos !== undefined) validarVereditos(r.vereditos, 'vereditos');
   const mapa = id => {
     if (midia(id)) return id;
     const ref = (r.midias || []).find(m => m.id === id);
@@ -268,16 +428,47 @@ function importarTexto(txt, nomeArq, midiaPadrao) {
     return porNome ? porNome.id : (midiaPadrao || id);
   };
   r.comentarios.forEach(c => { const m = midia(mapa(c.midia)); if (m && !c.take) c.take = takeEm(m, c.t); });
-  const res = mesclarComentarios(r.comentarios, mapa);
-  if (r.vereditos) for (const [k, v] of Object.entries(r.vereditos)) { const id = mapa(k); if (!P.vereditos[id] || (v.quando || '') > (P.vereditos[id].quando || '')) P.vereditos[id] = v; }
-  evento('comentários importados', `${nomeArq}: ${res.novos} novos, ${res.atualizados} atualizados, ${res.iguais} sem mudança`);
-  return res;
+  const projeto = clone(P);
+  const res = mesclarComentarios(projeto, r.comentarios, mapa);
+  if (r.vereditos) for (const [k, v] of Object.entries(r.vereditos)) {
+    const id = mapa(k);
+    if (!Object.hasOwn(projeto.vereditos, id) || (v.quando || '') > (projeto.vereditos[id].quando || ''))
+      projeto.vereditos[id] = v;
+  }
+  projeto.eventos.push({quando: agoraISO(), autor: eu(), acao: 'comentários importados',
+    detalhe: `${nomeArq}: ${res.novos} novos, ${res.atualizados} atualizados, ${res.iguais} sem mudança`});
+  return {projeto: validarProjeto(projeto, servidor), res};
+}
+function importarTexto(txt, nomeArq, midiaPadrao, origem) {
+  const tarefa = fila.catch(() => {}).then(async () => {
+    exigir(P === origem, 'importação', 'o projeto aberto mudou');
+    const {projeto, res} = prepararImportacao(txt, nomeArq, midiaPadrao);
+    await Store.salvar(projeto, 'importar');
+    if (P === origem) {
+      // Mantém os objetos de mídia usados pelos players já montados.
+      Object.assign(P, {comentarios: projeto.comentarios, vereditos: projeto.vereditos,
+        eventos: projeto.eventos, revisao: projeto.revisao, atualizado: projeto.atualizado});
+      repintar();
+    }
+    return res;
+  });
+  fila = tarefa.catch(() => {});
+  return tarefa;
 }
 
 // ---------------------------------------------------------------- player reutilizável
 function criarPlayer(m, opts = {}) {
   const el = opts.raiz || document.createElement('div'); const fps = fpsDe(m); const url = m.arquivo ? Store.url(P.id, m.arquivo) : null;
-  el.insertAdjacentHTML('beforeend', (url ? `<video src="${esc(url)}" preload="metadata" playsinline></video>` : `<div class="semvideo">Vídeo não disponível${Store === Local ? ' nesta sessão. Use “Vincular vídeos” na aba Mídias para apontar o arquivo ' + esc(m.arquivo || '') : ': ' + esc(m.arquivo || 'sem arquivo')}.</div>`) + `
+  const v = url ? document.createElement('video') : null;
+  if (v) {
+    v.preload = 'metadata'; v.playsInline = true; v.src = url; el.append(v);
+  } else {
+    const msg = document.createElement('div');
+    msg.className = 'semvideo';
+    msg.textContent = (Store === Local ? 'Vincule o vídeo em Mídias: ' : 'Vídeo não disponível: ') + (m.arquivo || '');
+    el.append(msg);
+  }
+  el.insertAdjacentHTML('beforeend', `
     <div class="bar">
       <button data-a="play" title="Espaço">▶︎ / ❚❚</button>
       <button data-a="prev" title="Seta para a esquerda">−1 quadro</button>
@@ -288,7 +479,7 @@ function criarPlayer(m, opts = {}) {
     </div>
     <div class="tl" title="Clique para ir ao ponto"><div class="blocks"></div><i></i><span class="marks"></span></div>
     <div class="segs"></div>`);
-  const v = $('video', el); const api = {el, m, v, fps, ouvintes: []};
+  const api = {el, m, v, fps, ouvintes: []};
   const dur = () => (v && v.duration) || durDe(m) || 1;
   api.t = () => (v ? v.currentTime : 0);
   api.quadro = () => quadroDe(api.t(), fps);
@@ -301,11 +492,20 @@ function criarPlayer(m, opts = {}) {
     const segs = m.segmentos || []; $('.segs', el).style.display = segs.length ? '' : 'none';
     $('.segs', el).innerHTML = segs.map(s => `<span style="left:${s.inicio / D * 100}%;width:${(s.fim - s.inicio) / D * 100}%" title="${esc((s.take ? nomeMidia(s.take) : s.take_arquivo) + ' · ' + (s.rotulo || '') + ' · a partir do quadro ' + s.take_quadro)}"></span>`).join('');
     const cs = P.comentarios.filter(c => c.midia === m.id && passaFiltro(c));
-    $('.marks', el).innerHTML = cs.map(c => `<b class="st-${esc(c.status)}" style="left:${c.t / D * 100}%" title="${esc(c.tc + ' · ' + c.texto.slice(0, 80))}" data-t="${c.t}"></b>`).join('');
+    const fragment = document.createDocumentFragment();
+    for (const c of cs) {
+      const mark = document.createElement('b');
+      mark.className = 'st-' + c.status;
+      mark.style.left = (c.t / D * 100) + '%';
+      mark.title = (c.tc || '') + ' · ' + c.texto.slice(0, 80);
+      mark.dataset.t = String(c.t);
+      fragment.append(mark);
+    }
+    $('.marks', el).replaceChildren(fragment);
   };
   if (v) {
     v.addEventListener('timeupdate', upd); v.addEventListener('seeked', upd);
-    v.addEventListener('loadedmetadata', () => { if (v.duration && Math.abs(v.duration - durDe(m)) > 0.05) { m.duracao = Math.round(v.duration * 1000) / 1000; } api.pintarLinha(); upd(); if (opts.inicio != null) api.irT(opts.inicio); if (opts.quadro != null) api.irQuadro(opts.quadro); });
+    v.addEventListener('loadedmetadata', () => { if (numero(v.duration) && v.duration > 0 && Math.abs(v.duration - durDe(m)) > 0.05) { m.duracao = Math.round(v.duration * 1000) / 1000; } api.pintarLinha(); upd(); if (opts.inicio != null) api.irT(opts.inicio); if (opts.quadro != null) api.irQuadro(opts.quadro); });
     if (v.requestVideoFrameCallback) { const cb = () => { upd(); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); }
   }
   $('.tl', el).addEventListener('click', e => { const b = e.target.closest('b[data-t]'); if (b) return api.irQuadro(quadroDe(+b.dataset.t, fps)); const r = e.currentTarget.getBoundingClientRect(); api.irT((e.clientX - r.left) / r.width * dur()); });
@@ -372,11 +572,11 @@ function htmlComentario(c, comMidia) {
   const hist = (c.historico || []).map(h => `${dataBR(h.quando)} · ${h.autor || '—'} · ${h.acao}${Object.keys(h.mudancas || {}).length ? ': ' + descMud(h.mudancas) : ''}`).join('\n');
   const versoes = P.midias.filter(x => x.tipo !== 'take');
   return `<li data-c="${esc(c.id)}" class="${FECHADOS.has(c.status) ? 'fechado' : ''}">
-    <a class="tcl" data-ir="${esc(c.midia)}" data-t="${c.t}">${esc(c.tc)}</a>
+    <a class="tcl" data-ir="${esc(c.midia)}" data-t="${esc(c.t)}">${esc(c.tc)}</a>
     <div class="corpo">
-      <div class="meta">${comMidia ? `<span class="tag">${esc(nomeMidia(c.midia))}</span>` : ''}<span>quadro ${c.quadro}</span>
+      <div class="meta">${comMidia ? `<span class="tag">${esc(nomeMidia(c.midia))}</span>` : ''}<span>quadro ${esc(c.quadro)}</span>
         ${c.categoria ? `<span class="tag">${esc(c.categoria)}</span>` : ''}${c.prioridade ? `<span class="tag p-${esc(c.prioridade)}">${esc(c.prioridade)}</span>` : ''}<span class="tag s-${esc(c.status)}">${esc(c.status || '—')}</span>
-        ${c.take ? `<a class="take" data-take="${esc(c.take.midia || '')}" data-q="${c.take.quadro}">take ${esc(descTake(c.take))}</a>` : ''}
+        ${c.take ? `<a class="take" data-take="${esc(c.take.midia || '')}" data-q="${esc(c.take.quadro)}">take ${esc(descTake(c.take))}</a>` : ''}
         ${c.corrigido_em ? `<span>corrigido em ${esc(nomeMidia(c.corrigido_em))}</span>` : ''}
         <span>${esc(c.autor || '')} ${esc(dataBR(c.criado))}</span></div>
       <div class="tx">${esc(c.texto)}</div>
@@ -482,7 +682,7 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.ta
 function vistaComparar(V) {
   const opcoes = sel => P.midias.map(m => `<option value="${esc(m.id)}" ${m.id === sel ? 'selected' : ''}>${esc(m.titulo)}${m.tipo === 'take' ? ' (take)' : ''}</option>`).join('');
   const cortes = P.midias.filter(m => m.tipo !== 'take');
-  let a = rota.q.a || (cortes.at(-2) || P.midias[0] || {}).id, b = rota.q.b || (cortes.at(-1) || P.midias[1] || P.midias[0] || {}).id;
+  let a = midia(rota.q.a)?.id || (cortes.at(-2) || P.midias[0] || {}).id, b = midia(rota.q.b)?.id || (cortes.at(-1) || P.midias[1] || P.midias[0] || {}).id;
   if (!a || !b) { V.innerHTML = '<p class="status">Importe pelo menos uma mídia para comparar.</p>'; return; }
   V.innerHTML = `<div class="filtros">
       <label>Versão A<select id="selA">${opcoes(a)}</select></label>
@@ -556,7 +756,7 @@ function vistaComentarios(V) {
   const pintar = () => {
     const vs = visiveis();
     $('#cont', V).textContent = `${vs.length} de ${P.comentarios.length}`;
-    $('tbody', V).innerHTML = vs.map(c => `<tr data-c="${esc(c.id)}"><td><input type="checkbox" class="sel" value="${esc(c.id)}"></td><td>${esc(nomeMidia(c.midia))}</td><td><a class="tcl" data-ir="${esc(c.midia)}" data-t="${c.t}">${esc(c.tc)}</a></td><td>${c.quadro}</td><td>${c.take ? `<a class="take" data-take="${esc(c.take.midia || '')}" data-q="${c.take.quadro}">${esc(descTake(c.take))}</a>` : '—'}</td><td>${esc(c.categoria || '—')}</td><td>${esc(c.prioridade || '—')}</td><td><span class="tag s-${esc(c.status)}">${esc(c.status)}</span></td><td class="tx">${esc(c.texto)}</td></tr>`).join('');
+    $('tbody', V).innerHTML = vs.map(c => `<tr data-c="${esc(c.id)}"><td><input type="checkbox" class="sel" value="${esc(c.id)}"></td><td>${esc(nomeMidia(c.midia))}</td><td><a class="tcl" data-ir="${esc(c.midia)}" data-t="${esc(c.t)}">${esc(c.tc)}</a></td><td>${esc(c.quadro)}</td><td>${c.take ? `<a class="take" data-take="${esc(c.take.midia || '')}" data-q="${esc(c.take.quadro)}">${esc(descTake(c.take))}</a>` : '—'}</td><td>${esc(c.categoria || '—')}</td><td>${esc(c.prioridade || '—')}</td><td><span class="tag s-${esc(c.status)}">${esc(c.status)}</span></td><td class="tx">${esc(c.texto)}</td></tr>`).join('');
   };
   ganchos.clear(); ganchos.add(pintar);
   ligarFiltros(V, pintar);
@@ -579,7 +779,8 @@ function vistaComentarios(V) {
   });
   $('#imp', V).addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { const r = importarTexto(await lerArquivo(f), f.name, $('#impDest', V).value); await salvar('importar'); aviso(`Importado: ${r.novos} novas, ${r.atualizados} atualizadas, ${r.iguais} já existiam.`, 6000); }
+    const origem = P, destino = $('#impDest', V).value;
+    try { const r = await importarTexto(await lerArquivo(f), f.name, destino, origem); aviso(`Importado: ${r.novos} novas, ${r.atualizados} atualizadas, ${r.iguais} já existiam.`, 6000); }
     catch (err) { aviso('Não consegui importar: ' + err.message, 6000); }
     e.target.value = '';
   });
@@ -642,11 +843,20 @@ function vistaMidias(V) {
     }
     $('#prog', V).textContent = 'Pronto.'; await salvar('midia'); vistaMidias(V);
   };
-  const vinc = $('#vinc', V); if (vinc) vinc.onchange = () => { [...vinc.files].forEach(f => { blobs[f.name] = URL.createObjectURL(f); }); aviso(`${vinc.files.length} vídeo(s) vinculados nesta sessão.`); };
+  const vinc = $('#vinc', V); if (vinc) vinc.onchange = () => { [...vinc.files].filter(f => arquivoRelativo(f.name, false)).forEach(vincularArquivo); aviso(`${vinc.files.length} vídeo(s) vinculados nesta sessão.`); };
   $('#edlF', V).onchange = async e => { const f = e.target.files[0]; if (f) $('#edlT', V).value = await lerArquivo(f); };
   $('#edlOk', V).onclick = async () => {
     const m = midia($('#edlM', V).value); if (!m) return aviso('Escolha o corte.');
-    const r = aplicarEDL(m, $('#edlT', V).value); await salvar('edl'); aviso(`EDL aplicada: ${r.trechos} trechos, ${r.novosTakes} take(s) novos. Duração pela EDL: ${r.dur.toFixed(2)} s.`, 6000); vistaMidias(V);
+    try {
+      const projeto = clone(P);
+      const corte = projeto.midias.find(x => x.id === m.id);
+      const r = aplicarEDL(projeto, corte, $('#edlT', V).value);
+      validarProjeto(projeto, Store === Servidor);
+      Object.assign(P, {midias: projeto.midias, comentarios: projeto.comentarios, eventos: projeto.eventos});
+      await salvar('edl');
+      aviso(`EDL aplicada: ${r.trechos} trechos, ${r.novosTakes} take(s) novos. Duração pela EDL: ${r.dur.toFixed(2)} s.`, 6000);
+      vistaMidias(V);
+    } catch (err) { aviso('Não consegui aplicar a EDL: ' + err.message); }
   };
   V.addEventListener('click', async e => {
     const a = e.target.closest('[data-a]')?.dataset.a; const box = e.target.closest('[data-m]'); if (!a || !box) return;
@@ -656,26 +866,31 @@ function vistaMidias(V) {
     if (a === 'salvar') {
       const g = k => $(`[data-k="${k}"]`, box).value;
       const blocos = g('blocos').split('\n').map(l => l.split('|').map(s => s.trim())).filter(x => x[0]).map(([nome, i, f]) => ({nome, inicio: +i || 0, fim: +f || 0}));
-      Object.assign(m, {titulo: g('titulo'), tipo: g('tipo'), grupo: g('grupo'), versao: g('versao') ? +g('versao') : '', data: g('data'), fps: +g('fps') || P.fps, arquivo: g('arquivo'), nota: g('nota'), blocos});
+      const editada = {...m, titulo: g('titulo'), tipo: g('tipo'), grupo: g('grupo'), versao: g('versao') ? +g('versao') : '', data: g('data'), fps: +g('fps') || P.fps, arquivo: g('arquivo'), nota: g('nota'), blocos};
+      try { validarMidia(editada, 'mídia', Store === Servidor); }
+      catch (err) { return aviso(err.message); }
+      Object.assign(m, editada);
       evento('mídia editada', m.titulo); await salvar('midia_editada'); aviso('Salvo.');
     }
   });
 }
-function aplicarEDL(m, txt) {
+function aplicarEDL(projeto, m, txt) {
   const fps = fpsDe(m); let t = 0, novos = 0; const segs = [];
-  for (const l of txt.split('\n')) {
+  for (const [i, l] of txt.split('\n').entries()) {
     if (!l.trim() || l.trim().startsWith('#')) continue;
-    const [arq, a, b, ...rot] = l.trim().split(/\s+/); const ini = +a, fim = +b; if (!arq || isNaN(ini) || isNaN(fim)) continue;
+    const [arq, a, b, ...rot] = l.trim().split(/\s+/); const ini = +a, fim = +b;
+    exigir(arquivoRelativo(arq, Store === Servidor) && numero(ini) && numero(fim) && fim >= ini,
+      `EDL, linha ${i + 1}`, 'arquivo ou intervalo de quadros inválido');
     const nome = arq.split('/').pop();
-    let tk = P.midias.find(x => x.tipo === 'take' && x.arquivo && x.arquivo.split('/').pop() === nome);
-    if (!tk) { let id = slug(nome.replace(/\.[^.]+$/, '')), n = 2; const b0 = id; while (midia(id)) id = b0 + '_' + n++; tk = {id, tipo: 'take', titulo: nome.replace(/\.[^.]+$/, ''), grupo: '', versao: '', arquivo: nome, fps, duracao: 0, data: '', nota: 'Criado pela EDL; importe o vídeo se quiser vê-lo.', blocos: [], segmentos: []}; P.midias.unshift(tk); novos++; }
+    let tk = projeto.midias.find(x => x.tipo === 'take' && x.arquivo && x.arquivo.split('/').pop() === nome);
+    if (!tk) { let id = slug(nome.replace(/\.[^.]+$/, '')), n = 2; const b0 = id; while (projeto.midias.some(x => x.id === id)) id = b0 + '_' + n++; tk = {id, tipo: 'take', titulo: nome.replace(/\.[^.]+$/, ''), grupo: '', versao: '', arquivo: nome, fps, duracao: 0, data: '', nota: 'Criado pela EDL; importe o vídeo se quiser vê-lo.', blocos: [], segmentos: []}; projeto.midias.unshift(tk); novos++; }
     const d = (fim - ini + 1) / fps;
     segs.push({inicio: Math.round(t * 1000) / 1000, fim: Math.round((t + d) * 1000) / 1000, take: tk.id, take_arquivo: arq, take_quadro: ini, take_quadro_final: fim, rotulo: rot.join(' ')});
     t += d;
   }
   m.segmentos = segs;
-  P.comentarios.filter(c => c.midia === m.id && (!c.take || c.take.auto)).forEach(c => { const tk = takeEm(m, c.t); if (JSON.stringify(tk) !== JSON.stringify(c.take)) mudar(c, {take: tk}, 'take recalculado pela EDL'); });
-  evento('EDL aplicada', `${m.titulo}: ${segs.length} trechos`);
+  projeto.comentarios.filter(c => c.midia === m.id && (!c.take || c.take.auto)).forEach(c => { const tk = takeEm(m, c.t, projeto); if (JSON.stringify(tk) !== JSON.stringify(c.take)) mudar(c, {take: tk}, 'take recalculado pela EDL'); });
+  projeto.eventos.push({quando: agoraISO(), autor: eu(), acao: 'EDL aplicada', detalhe: `${m.titulo}: ${segs.length} trechos`});
   return {trechos: segs.length, novosTakes: novos, dur: t};
 }
 
@@ -690,7 +905,10 @@ async function vistaHistorico(V) {
   V.addEventListener('click', async e => {
     const b = e.target.dataset.b, r = e.target.dataset.r;
     if (b) baixar(b.endsWith('.json') ? b : b + '.json', JSON.stringify(await Store.copia(P.id, b), null, 2));
-    if (r && confirm('Voltar o projeto para esta cópia? A versão atual é guardada antes.')) { P = await Store.restaurar(P.id, r); aviso('Cópia restaurada.'); navegar(); }
+    if (r && confirm('Voltar o projeto para esta cópia? A versão atual é guardada antes.')) {
+      try { P = await Store.restaurar(P.id, r); aviso('Cópia restaurada.'); navegar(); }
+      catch (err) { aviso('Não consegui restaurar: ' + err.message); }
+    }
   });
 }
 
@@ -708,8 +926,10 @@ function vistaProjeto(V) {
   ganchos.clear();
   $('#ok', V).onclick = async () => {
     const linhas = id => $(id, V).value.split('\n').map(s => s.trim()).filter(Boolean);
+    const fps = +$('#pf', V).value || 24;
+    if (!fpsValido(fps)) return aviso('FPS deve ser maior que 0 e até 240.');
     localStorage.setItem('painelRevisao:autor', $('#pa', V).value.trim());
-    Object.assign(P, {nome: $('#pn', V).value.trim() || P.nome, fps: +$('#pf', V).value || 24, descricao: $('#pd', V).value, categorias: linhas('#pc'), prioridades: linhas('#pp'), status: linhas('#ps')});
+    Object.assign(P, {nome: $('#pn', V).value.trim() || P.nome, fps, descricao: $('#pd', V).value, categorias: linhas('#pc'), prioridades: linhas('#pp'), status: linhas('#ps')});
     evento('projeto editado', ''); await salvar('projeto'); aviso('Salvo.'); $('#titulo').textContent = P.nome + ' · Revisão';
   };
   $('#exp', V).onclick = () => baixar(slug(P.nome) + '_projeto_' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(P, null, 2));
@@ -723,17 +943,19 @@ async function vistaInicio(V) {
     <div class="lado"><div class="card caixa"><h3 style="margin-top:0">Novo projeto</h3><div class="campos"><label>Nome<input id="nn" placeholder="ex.: Curta da lua"></label><label>FPS<input id="nf" type="number" step="0.001" value="24" style="width:9ch"></label><button class="gold" id="nc">Criar</button></div></div>
     <div class="card caixa"><h3 style="margin-top:0">Importar projeto (.json)</h3><input type="file" id="ni" accept=".json"><p class="mute">Use um JSON exportado em “Projeto → Exportar projeto completo”.</p></div></div>`;
   $('#nc', V).onclick = async () => { const n = $('#nn', V).value.trim(); if (!n) return $('#nn', V).focus(); const p = await Store.criar(n, +$('#nf', V).value || 24, ''); location.hash = '#/p/' + p.id + '/midias'; };
-  $('#ni', V).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const d = JSON.parse(await lerArquivo(f)); if (d.formato !== 'painel-revisao') throw new Error('não é um projeto do painel'); const p = await Store.importar(d); location.hash = '#/p/' + p.id; } catch (err) { aviso('Não consegui importar: ' + err.message); } };
+  $('#ni', V).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const d = JSON.parse(await lerArquivo(f)); const p = await Store.importar(d); location.hash = rotaProjeto(p.id); } catch (err) { aviso('Não consegui importar: ' + err.message); } finally { e.target.value = ''; } };
 }
 
 // ---------------------------------------------------------------- rotas
 const VISTAS = {revisao: vistaRevisao, comparar: vistaComparar, comentarios: vistaComentarios, midias: vistaMidias, historico: vistaHistorico, projeto: vistaProjeto};
 async function navegar() {
   const [caminho, qs] = location.hash.replace(/^#/, '').split('?');
-  const partes = caminho.split('/').filter(Boolean).map(decodeURIComponent);
+  let partes;
+  try { partes = caminho.split('/').filter(Boolean).map(decodeURIComponent); }
+  catch { partes = []; }
   rota = {aba: partes[2] || 'revisao', q: Object.fromEntries(new URLSearchParams(qs || ''))};
   const V = $('#vista'); ganchos.clear(); ativo = null;
-  if (partes[0] !== 'p' || !partes[1]) { P = null; return vistaInicio(V); }
+  if (partes[0] !== 'p' || !idProjeto(partes[1])) { P = null; return vistaInicio(V); }
   if (!P || P.id !== partes[1]) { try { P = await Store.abrir(partes[1]); } catch (e) { V.innerHTML = `<p class="status">Projeto não encontrado. <a href="#/" style="color:var(--gold)">Voltar</a></p>`; return; } }
   for (const k of ['categorias', 'prioridades', 'status']) if (!Array.isArray(P[k]) || !P[k].length) P[k] = clone(MODELO[k]);
   P.midias = P.midias || []; P.comentarios = P.comentarios || []; P.vereditos = P.vereditos || {};
@@ -741,7 +963,7 @@ async function navegar() {
   $('#sub').textContent = 'Pause no quadro que incomoda, use −1 e +1 (ou as setas) para achar o quadro exato e toque em “Comentar em” (ou C). Cada nota fica presa ao timecode e ao quadro.';
   $$('#abas [data-aba]').forEach(a => { a.href = `#/p/${encodeURIComponent(P.id)}/${a.dataset.aba}`; a.classList.toggle('ativa', a.dataset.aba === rota.aba); });
   V.replaceWith(V.cloneNode(false)); const N = $('#vista');   // remove ouvintes antigos
-  await (VISTAS[rota.aba] || vistaRevisao)(N);
+  await (Object.hasOwn(VISTAS, rota.aba) ? VISTAS[rota.aba] : vistaRevisao)(N);
 }
 window.addEventListener('hashchange', navegar);
 
