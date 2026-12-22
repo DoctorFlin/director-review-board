@@ -188,7 +188,7 @@ def novo_projeto(nome, fps=24, descricao=""):
 
 
 class Painel(SimpleHTTPRequestHandler):
-    server_version = "DirectorReviewBoard/1.1.0"
+    server_version = "DirectorReviewBoard/1.2.0"
 
     def __init__(self, *a, **k):
         super().__init__(*a, directory=APP, **k)
