@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="650" height="128" viewBox="0 0 650 128" role="img" aria-labelledby="title">
+<title id="title">Director Review Board</title>
+<rect width="650" height="128" rx="14" fill="#0b1020"/>
+<g transform="translate(16 16)"><rect x="2" y="2" width="92" height="92" rx="18" fill="#0b1020" stroke="#45516b" stroke-width="2"/>
+<path d="M20 37V24h13M76 37V24H63M20 59v13h13m43-13v13H63" fill="none" stroke="#e8ecf6" stroke-width="4" stroke-linecap="round"/>
+<path d="M26 48h44" stroke="#63718b" stroke-width="2"/>
+<path d="M48 30v36" stroke="#e2b24a" stroke-width="3"/>
+<path d="m48 41 7 7-7 7-7-7Z" fill="#e2b24a"/></g>
+<text x="132" y="76" fill="#e8ecf6" font-family="system-ui, sans-serif" font-weight="650" font-size="43">Director Review Board</text>
+</svg>

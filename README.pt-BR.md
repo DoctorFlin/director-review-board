@@ -1,6 +1,10 @@
 # Director Review Board — Português
 
-Ferramenta de revisão de animação, nascida do painel do AZOR ASTRA. Roda no seu computador, sem conta, sem internet e sem nenhum serviço da Anthropic ou da Higgsfield.
+![Director Review Board](docs/assets/branding/banner.svg)
+
+Ferramenta de revisão audiovisual local-first para animação e produção de vídeo. Compare cortes lado a lado e gerencie o feedback quadro a quadro, no seu computador, sem conta ou serviço de IA.
+
+[English documentation](README.md)
 
 A interface oferece: o player com −1 e +1 quadro, o botão “Comentar em m:ss.s”, a linha do tempo com os blocos e as marcas vermelhas, os vereditos e a nota da produção. Agora ela funciona para qualquer projeto.
 
@@ -16,7 +20,33 @@ A interface oferece: o player com −1 e +1 quadro, o botão “Comentar em m:ss
 - **Compara versões** lado a lado. Você trava a sincronia no mesmo momento da ação, mesmo que o trecho esteja em tempos diferentes em cada versão. Dá para avançar quadro a quadro nos dois lados, repetir um trecho em loop e comentar em qualquer um deles.
 - **Liga cada nota ao take original.** Isso funciona quando o corte tem uma lista de edição (EDL). A nota mostra “take N2_t1 · quadro 43”, e um clique abre o take naquele quadro. Você também pode escolher o take e o quadro à mão.
 
+
+## Demonstração: Project Horizon
+
+![Comparação simultânea e navegação entre quadros no DRB](docs/assets/demo/project-horizon.gif)
+
+Capturas reais da interface em português, usando exclusivamente o projeto fictício Project Horizon:
+
+[![Comparação A/B de The Arrival](docs/assets/screenshots/comparison.png)](docs/assets/screenshots/comparison.png)
+
+- [Comparação A/B](docs/assets/screenshots/comparison.png)
+- [Revisão quadro a quadro](docs/assets/screenshots/frame-review.png)
+- [Comentários, prioridades e estados](docs/assets/screenshots/comments.png)
+- [Histórico de revisões](docs/assets/screenshots/history.png)
+- [Mídias e versões](docs/assets/screenshots/media-versions.png)
+
+Se você já tem o pacote demonstrativo, extraia-o em uma pasta nova e abra os dados isoladamente, seguindo o [guia bilíngue](demos/project-horizon/USAGE.md). Para gerar o projeto com as ferramentas opcionais, veja [Project Horizon](demos/project-horizon/README.md). O ZIP e os vídeos não fazem parte do Git.
+
 ## Instalação
+
+Com acesso ao [repositório no GitHub](https://github.com/DoctorFlin/director-review-board), escolha **Code → Download ZIP** e extraia o arquivo, ou clone o repositório:
+
+```sh
+git clone https://github.com/DoctorFlin/director-review-board.git
+cd director-review-board
+```
+
+O arquivo de código-fonte é separado do ZIP demonstrativo opcional do Project Horizon. Execute os comandos abaixo na pasta extraída ou clonada.
 
 A versão mínima declarada é **Python 3.8**; o CI testa atualmente Python 3.10, 3.11, 3.12 e 3.14 em Windows, Linux e macOS. A versão mínima não é atualmente verificada pelo CI. Não há nada para instalar com pip para a aplicação principal. Verifique com `python --version` no Windows ou `python3 --version` no Linux/macOS. Se necessário, instale pelo [python.org](https://www.python.org/downloads/) ou pelo gerenciador de pacotes do sistema. O conversor opcional usa FFprobe para duração e FFmpeg e NumPy para calibração.
 
@@ -79,8 +109,20 @@ O quadro é contado a partir de 0, como `floor(t × fps)`. A posição é estima
 
 ## Segurança e dados privados
 
-Projetos reais ficam em `projetos/`, excluídos do Git. Esta distribuição contém apenas o modelo vazio. O servidor aceita somente loopback e origens locais; uploads de vídeo até 2 GiB e JSON até 16 MiB. A assinatura do contêiner é verificada, mas não garante que o vídeo seja decodificável. Não exponha o servidor na internet.
+Projetos reais ficam em `projetos/`, excluídos do Git. O repositório contém o modelo vazio e as fontes da demonstração, não os vídeos. O servidor aceita somente loopback e origens locais; uploads de vídeo até 2 GiB e JSON até 16 MiB. A assinatura do contêiner é verificada, mas não garante que o vídeo seja decodificável. Não exponha o servidor na internet.
 
-O histórico guarda metadados, não cópias dos vídeos. Não há quota total de disco. Importe apenas arquivos confiáveis. A interface atual está em português.
+O histórico guarda metadados, não cópias dos vídeos. Não há quota total de disco. Importe apenas arquivos confiáveis e use uma janela de edição por projeto para evitar conflitos. A interface atual está em português.
 
-Licença: MIT (veja `LICENSE`).
+## Testes e compatibilidade
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+A matriz do DRB cobre Python 3.10, 3.11, 3.12 e 3.14 no Windows, Linux e macOS. A versão mínima declarada, 3.8, não está na matriz. O pipeline opcional de geração audiovisual foi validado localmente no Windows; a matriz do DRB não valida esse pipeline.
+
+## Licenças e contribuições
+
+O software mantém a [licença MIT](LICENSE). O material audiovisual do Project Horizon está sob [CC BY 4.0](demos/project-horizon/LICENSE-MEDIA.md), efetivada em 21 de dezembro de 2026 pela [DEC-DRB-004-01](docs/audiovisual-license-proposal.md). Crédito: **Project Horizon — DoctorFlin / Director Review Board contributors**. O aviso audiovisual detalha o escopo e as exclusões.
+
+Contribuições: descreva passos de reprodução, sistema operacional e versão do Python; use dados sintéticos e siga as [orientações de segurança](SECURITY.md).

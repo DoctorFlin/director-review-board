@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="310" viewBox="0 0 1200 310" role="img" aria-labelledby="title desc">
+<title id="title">Director Review Board</title>
+<desc id="desc">A gold playhead centered in a silver viewfinder, with a stylized editing timeline.</desc>
+<defs><linearGradient id="night"><stop stop-color="#0b1020"/><stop offset="1" stop-color="#182641"/></linearGradient></defs>
+<rect width="1200" height="310" fill="url(#night)"/>
+<g transform="translate(68 67) scale(1.06)"><rect x="2" y="2" width="92" height="92" rx="18" fill="#0b1020" stroke="#45516b" stroke-width="2"/>
+<path d="M20 37V24h13M76 37V24H63M20 59v13h13m43-13v13H63" fill="none" stroke="#e8ecf6" stroke-width="4" stroke-linecap="round"/>
+<path d="M26 48h44" stroke="#63718b" stroke-width="2"/>
+<path d="M48 30v36" stroke="#e2b24a" stroke-width="3"/>
+<path d="m48 41 7 7-7 7-7-7Z" fill="#e2b24a"/></g>
+<text x="198" y="111" fill="#e8ecf6" font-family="system-ui, sans-serif" font-weight="650" font-size="66">Director Review Board</text>
+<text x="202" y="150" fill="#e2b24a" font-family="system-ui, sans-serif" font-size="20" letter-spacing="4">LOCAL-FIRST AUDIOVISUAL REVIEW</text>
+<g fill="none" stroke="#3b4a67"><path d="M68 200H1132M68 230H1132M68 259H1132"/><path d="M68 193v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7m65-7v7"/></g>
+<g fill="#394963"><rect x="71" y="206" width="272" height="18" rx="4"/><rect x="350" y="206" width="378" height="18" rx="4"/><rect x="735" y="206" width="393" height="18" rx="4"/><rect x="151" y="236" width="315" height="18" rx="4"/><rect x="474" y="236" width="500" height="18" rx="4"/></g>
+<path d="M588 185v88" stroke="#e2b24a" stroke-width="3"/><path d="m580 183 8 8 8-8Z" fill="#e2b24a"/>
+</svg>

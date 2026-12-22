@@ -2,7 +2,7 @@
 
 ## English
 
-1. Extract `project-horizon-demo.zip` into a **new folder**, separate from your existing DRB projects.
+1. Extract `project-horizon-demo-cc-by-4.0.zip` into a **new folder**, separate from your existing DRB projects.
 2. From your installed DRB directory, run:
    `python servidor.py --dados "PATH TO EXTRACTED FOLDER/dados" --porta 8765 --sem-navegador`.
    Replace the placeholder with the absolute path, keep the quotes, and use `python3` if that is your Python command.
@@ -16,7 +16,7 @@ The package uses your existing DRB and browser; no Node.js, FFmpeg or separate C
 
 ## Português
 
-1. Extraia `project-horizon-demo.zip` em uma **pasta nova**, separada dos seus projetos DRB existentes.
+1. Extraia `project-horizon-demo-cc-by-4.0.zip` em uma **pasta nova**, separada dos seus projetos DRB existentes.
 2. Na pasta do DRB instalado, execute:
    `python servidor.py --dados "CAMINHO DA PASTA EXTRAÍDA/dados" --porta 8765 --sem-navegador`.
    Substitua o exemplo pelo caminho absoluto, mantenha as aspas e use `python3` se esse for o comando disponível.
@@ -32,10 +32,10 @@ Use o DRB e o navegador já instalados; não é preciso instalar Node.js, FFmpeg
 
 All footage, geometry, textures, animation and sound were generated locally for this fictional demo.
 There are no external footage, samples, fonts embedded in the videos, or personal project data.
-The toolchain binaries are not redistributed. The accompanying MIT notice is from the Director Review Board software.
+The toolchain binaries are not redistributed. The separate MIT notice applies to the Director Review Board software. For the media terms and credit, see [LICENSE-MEDIA.md](LICENSE-MEDIA.md).
 
 Todas as imagens, geometrias, texturas, animações e sons foram gerados localmente para esta demonstração fictícia.
 Não há imagens, amostras ou fontes externas embutidas nos vídeos, nem dados de projetos pessoais.
-Os executáveis das ferramentas não são redistribuídos. O aviso MIT acompanha o software Director Review Board.
+Os executáveis das ferramentas não são redistribuídos. O aviso MIT separado aplica-se ao software Director Review Board. Para os termos e o crédito da mídia, consulte [LICENSE-MEDIA.md](LICENSE-MEDIA.md).
 
 `SHA256SUMS.txt` lists every payload file except itself / lista todos os arquivos, exceto o próprio manifesto.
